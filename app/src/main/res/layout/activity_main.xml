@@ -4,8 +4,7 @@
     android:orientation="vertical"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="16dp"
-    android:background="@android:color/white">
+    android:padding="16dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -30,6 +29,7 @@
             android:layout_weight="1"
             android:textSize="24sp"
             android:textStyle="bold"
+            android:textColor="@color/text_primary"
             android:gravity="center" />
 
         <ImageButton
@@ -48,24 +48,7 @@
         android:columnCount="7"
         android:rowCount="1"
         android:layout_marginBottom="8dp"
-        android:layout_marginTop="16dp"
-        >
-
-<!--        &lt;!&ndash; Дни недели &ndash;&gt;-->
-<!--        &lt;!&ndash; Названия дней недели &ndash;&gt;-->
-<!--        <TextView android:text="Пн" style="@style/DayHeader"/>-->
-<!--        <TextView android:text="Вт" style="@style/DayHeader"/>-->
-<!--        <TextView android:text="Ср" style="@style/DayHeader"/>-->
-<!--        <TextView android:text="Чт" style="@style/DayHeader"/>-->
-<!--        <TextView android:text="Пт" style="@style/DayHeader"/>-->
-<!--        <TextView-->
-<!--            android:text="Сб"-->
-<!--            style="@style/DayHeader"-->
-<!--            android:textColor="#FF0000" />-->
-<!--        <TextView-->
-<!--            android:text="Вс"-->
-<!--            style="@style/DayHeader"-->
-<!--            android:textColor="#FF0000" />-->
+        android:layout_marginTop="16dp">
     </GridLayout>
 
     <GridView

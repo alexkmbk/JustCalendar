@@ -1,21 +1,17 @@
 package com.alexkmbk.justcalendar;
 
 import android.app.Activity;
-import android.graphics.Color;
-import android.graphics.Typeface;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.GridLayout;
 import android.widget.GridView;
 import android.widget.ImageButton;
-import android.widget.LinearLayout;
 import android.widget.TextView;
-
-//import androidx.appcompat.app.AppCompatActivity;
 
 import java.text.DateFormatSymbols;
 import java.text.SimpleDateFormat;
@@ -26,9 +22,13 @@ import java.util.Locale;
 
 public class MainActivity extends Activity {
 
+    private static final String STATE_YEAR = "year";
+    private static final String STATE_MONTH = "month";
+    private static final String STATE_TODAY = "today";
+
     private Calendar currentMonth;
+    private Calendar today;
     private TextView monthText;
-    private GridView daysGrid;
     private DayAdapter adapter;
 
     private GestureDetector gestureDetector;
@@ -38,48 +38,47 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
+        today = Calendar.getInstance();
         currentMonth = Calendar.getInstance();
+        if (savedInstanceState != null) {
+            currentMonth.set(savedInstanceState.getInt(STATE_YEAR), savedInstanceState.getInt(STATE_MONTH), 1);
+            // Дата, на момент которой было сохранено состояние: если она уже сменилась,
+            // onResume() вернёт календарь к текущему месяцу
+            today.setTimeInMillis(savedInstanceState.getLong(STATE_TODAY));
+        }
 
         monthText = findViewById(R.id.monthText);
-        daysGrid = findViewById(R.id.daysGrid);
-        adapter = new DayAdapter(this, currentMonth);
+        GridView daysGrid = findViewById(R.id.daysGrid);
+        adapter = new DayAdapter(this);
         daysGrid.setAdapter(adapter);
 
         ImageButton prevButton = findViewById(R.id.prevButton);
         ImageButton nextButton = findViewById(R.id.nextButton);
-
-        prevButton.setOnClickListener(v -> {
-            currentMonth.add(Calendar.MONTH, -1);
-            updateCalendar();
-        });
-
-        nextButton.setOnClickListener(v -> {
-            currentMonth.add(Calendar.MONTH, 1);
-            updateCalendar();
-        });
+        prevButton.setOnClickListener(v -> changeMonth(-1));
+        nextButton.setOnClickListener(v -> changeMonth(1));
 
         // Days headers
         Locale currentLocale = Locale.getDefault();
         GridLayout weekHeader = findViewById(R.id.weekHeader);
         String[] weekDays = new DateFormatSymbols(currentLocale).getShortWeekdays();
 
-        Calendar cal = Calendar.getInstance(currentLocale);
-        int firstDay = cal.getFirstDayOfWeek(); // Usually MONDAY
+        int firstDay = Calendar.getInstance(currentLocale).getFirstDayOfWeek();
+        int colorHeader = getColor(R.color.text_secondary);
+        int colorSaturday = getColor(R.color.saturday);
+        int colorSunday = getColor(R.color.sunday);
 
         for (int i = 0; i < 7; i++) {
             int dayIndex = (firstDay + i - 1) % 7 + 1;
-            String dayLabel = weekDays[dayIndex];
 
             TextView tv = new TextView(this);
-            tv.setText(dayLabel);
+            tv.setText(weekDays[dayIndex]);
             tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-
             if (dayIndex == Calendar.SATURDAY) {
-                tv.setTextColor(Color.BLUE); // Выделяем выходные красным цветом
-            }else if (dayIndex == Calendar.SUNDAY) {
-                tv.setTextColor(Color.RED); // Выделяем выходные красным цветом
+                tv.setTextColor(colorSaturday);
+            } else if (dayIndex == Calendar.SUNDAY) {
+                tv.setTextColor(colorSunday);
             } else {
-                tv.setTextColor(Color.parseColor("#888888"));
+                tv.setTextColor(colorHeader);
             }
             tv.setGravity(Gravity.CENTER);
 
@@ -97,56 +96,79 @@ public class MainActivity extends Activity {
             private static final int SWIPE_VELOCITY_THRESHOLD = 100;
 
             @Override
-            public boolean onDown(MotionEvent event) {
-
-                // don't return false here or else none of the other
-                // gestures will work
-                return true;
-            }
-
-            @Override
             public boolean onFling(MotionEvent e1, MotionEvent e2, float velocityX, float velocityY) {
+                if (e1 == null) {
+                    return false;
+                }
                 float diffX = e2.getX() - e1.getX();
                 float diffY = e2.getY() - e1.getY();
 
                 if (Math.abs(diffX) > Math.abs(diffY)) {
                     if (Math.abs(diffX) > SWIPE_THRESHOLD && Math.abs(velocityX) > SWIPE_VELOCITY_THRESHOLD) {
-                        if (diffX > 0) {
-                            // Свайп вправо – предыдущий месяц
-                            currentMonth.add(Calendar.MONTH, -1);
-                        } else {
-                            // Свайп влево – следующий месяц
-                            currentMonth.add(Calendar.MONTH, 1);
-                        }
-                        updateCalendar();
+                        // Свайп вправо – предыдущий месяц, влево – следующий
+                        changeMonth(diffX > 0 ? -1 : 1);
                         return true;
                     }
-                }else {
-                    // Вертикальный свайп
-                    if (Math.abs(diffY) > SWIPE_THRESHOLD && Math.abs(velocityY) > SWIPE_VELOCITY_THRESHOLD) {
-                        if (diffY > 0) {
-                            currentMonth.add(Calendar.MONTH, -1);     // свайп вниз
-                        } else {
-                            currentMonth.add(Calendar.MONTH, 1); // свайп вверх
-                        }
-                        updateCalendar();
-                        return true;
-                    }
-                    return false;
+                } else if (Math.abs(diffY) > SWIPE_THRESHOLD && Math.abs(velocityY) > SWIPE_VELOCITY_THRESHOLD) {
+                    // Свайп вниз – предыдущий месяц, вверх – следующий
+                    changeMonth(diffY > 0 ? -1 : 1);
+                    return true;
                 }
                 return false;
             }
         });
 
-        LinearLayout root = findViewById(R.id.rootLayout);
-        root.setOnTouchListener((v, event) -> gestureDetector.onTouchEvent(event));
+        // Отступы под системные панели (на Android 15+ приложение рисуется edge-to-edge)
+        View root = findViewById(R.id.rootLayout);
+        int pl = root.getPaddingLeft(), pt = root.getPaddingTop();
+        int pr = root.getPaddingRight(), pb = root.getPaddingBottom();
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            v.setPadding(pl + insets.getSystemWindowInsetLeft(), pt + insets.getSystemWindowInsetTop(),
+                    pr + insets.getSystemWindowInsetRight(), pb + insets.getSystemWindowInsetBottom());
+            return insets;
+        });
 
         updateCalendar();
     }
 
     @Override
-    public boolean onTouchEvent(MotionEvent event) {
-        return gestureDetector.onTouchEvent(event) || super.onTouchEvent(event);
+    protected void onResume() {
+        super.onResume();
+        // Если с прошлого показа сменилась дата – возвращаемся к текущему месяцу
+        Calendar now = Calendar.getInstance();
+        if (!DayAdapter.isSameDay(now, today)) {
+            today = now;
+            currentMonth = (Calendar) now.clone();
+            updateCalendar();
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt(STATE_YEAR, currentMonth.get(Calendar.YEAR));
+        outState.putInt(STATE_MONTH, currentMonth.get(Calendar.MONTH));
+        outState.putLong(STATE_TODAY, today.getTimeInMillis());
+    }
+
+    // Жесты перехватываются до дочерних View, иначе GridView забирает касания себе
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        boolean handled = gestureDetector.onTouchEvent(event);
+        if (handled) {
+            // Отменяем касание у дочерних View, чтобы кнопки не сработали после свайпа
+            MotionEvent cancel = MotionEvent.obtain(event);
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            super.dispatchTouchEvent(cancel);
+            cancel.recycle();
+            return true;
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    private void changeMonth(int delta) {
+        currentMonth.add(Calendar.MONTH, delta);
+        updateCalendar();
     }
 
     private void updateCalendar() {
@@ -192,6 +214,6 @@ public class MainActivity extends Activity {
                 days.add(nextMonth);
             }
         }
-        adapter.setDays(days);
+        adapter.setDays(days, tempCal, today);
     }
 }
