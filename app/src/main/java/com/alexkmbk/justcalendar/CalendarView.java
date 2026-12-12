@@ -101,9 +101,9 @@ public class CalendarView extends View {
         titlePaint.setTextSize(titleTextSize);
         titlePaint.setTypeface(Typeface.DEFAULT_BOLD);
         weekdayPaint.setTextAlign(Paint.Align.CENTER);
-        weekdayPaint.setTextSize(sp(14));
+        weekdayPaint.setTextSize(sp(16));
         dayPaint.setTextAlign(Paint.Align.CENTER);
-        dayPaint.setTextSize(sp(14));
+        dayPaint.setTextSize(sp(16));
 
         // Размеры растут вместе с системным масштабом шрифта, но не меньше базовых значений
         monthGap = dp(12);
