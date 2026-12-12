@@ -48,7 +48,11 @@ public class CalendarView extends View {
     private final int colorText, colorSecondary, colorToday, colorSaturday, colorSunday;
 
     private final int firstDayOfWeek;
-    private final String[] weekdayLabels = new String[7];
+    private final String[] shortWeekdayLabels = new String[7];
+    private final String[] narrowWeekdayLabels = new String[7];
+    private String[] weekdayLabels = shortWeekdayLabels;
+    private final float titleTextSize;
+    private int fittedWidth = -1;
     private final int[] columnDayOfWeek = new int[7];
 
     private final GregorianCalendar cal;
@@ -75,9 +79,15 @@ public class CalendarView extends View {
         firstDayOfWeek = cal.getFirstDayOfWeek();
         titleFormat = new SimpleDateFormat("LLLL yyyy", locale);
         String[] shortWeekdays = new DateFormatSymbols(locale).getShortWeekdays();
+        SimpleDateFormat narrowFormat = new SimpleDateFormat("EEEEE", locale);
         for (int c = 0; c < 7; c++) {
-            columnDayOfWeek[c] = (firstDayOfWeek + c - 1) % 7 + 1;
-            weekdayLabels[c] = shortWeekdays[columnDayOfWeek[c]];
+            int dayOfWeek = (firstDayOfWeek + c - 1) % 7 + 1;
+            columnDayOfWeek[c] = dayOfWeek;
+            shortWeekdayLabels[c] = shortWeekdays[dayOfWeek];
+            // 7 января 2024 – воскресенье (Calendar.SUNDAY == 1)
+            cal.clear();
+            cal.set(2024, Calendar.JANUARY, 6 + dayOfWeek);
+            narrowWeekdayLabels[c] = narrowFormat.format(cal.getTime());
         }
 
         colorText = context.getColor(R.color.text_primary);
@@ -86,19 +96,21 @@ public class CalendarView extends View {
         colorSaturday = context.getColor(R.color.saturday);
         colorSunday = context.getColor(R.color.sunday);
 
-        monthGap = dp(12);
-        titleHeight = dp(48);
-        weekdayHeight = dp(32);
-        rowHeight = dp(44);
-        circleInset = dp(4);
-
+        titleTextSize = sp(21.6f);
         titlePaint.setTextAlign(Paint.Align.CENTER);
-        titlePaint.setTextSize(sp(24));
+        titlePaint.setTextSize(titleTextSize);
         titlePaint.setTypeface(Typeface.DEFAULT_BOLD);
         weekdayPaint.setTextAlign(Paint.Align.CENTER);
         weekdayPaint.setTextSize(sp(14));
         dayPaint.setTextAlign(Paint.Align.CENTER);
         dayPaint.setTextSize(sp(14));
+
+        // Размеры растут вместе с системным масштабом шрифта, но не меньше базовых значений
+        monthGap = dp(12);
+        titleHeight = Math.max(dp(48), textHeight(titlePaint) * 1.6f);
+        weekdayHeight = Math.max(dp(32), textHeight(weekdayPaint) * 1.8f);
+        rowHeight = Math.max(dp(44), textHeight(dayPaint) * 2.4f);
+        circleInset = dp(4);
         circlePaint.setColor(context.getColor(R.color.today_circle));
 
         scroller = new Scroller(context);
@@ -254,6 +266,11 @@ public class CalendarView extends View {
         int top = getPaddingTop();
         int bottom = getHeight() - getPaddingBottom();
 
+        int width = getWidth() - getPaddingLeft() - getPaddingRight();
+        if (width != fittedWidth) {
+            fitToWidth(width);
+        }
+
         if (pendingCenterMonth != NONE) {
             topMonth = pendingCenterMonth;
             topOffset = 0;
@@ -312,6 +329,32 @@ public class CalendarView extends View {
             }
             canvas.drawText(DAY_TEXT[d], cx, baseline(cy, dayPaint), dayPaint);
         }
+    }
+
+    // Подгонка текста под ширину: однобуквенные дни недели и уменьшение подписи месяца
+    private void fitToWidth(int width) {
+        fittedWidth = width;
+        float colWidth = width / 7f;
+        weekdayLabels = shortWeekdayLabels;
+        for (String label : shortWeekdayLabels) {
+            if (weekdayPaint.measureText(label) > colWidth * 0.9f) {
+                weekdayLabels = narrowWeekdayLabels;
+                break;
+            }
+        }
+
+        titlePaint.setTextSize(titleTextSize);
+        float maxTitleWidth = 0;
+        for (int m = 0; m < 12; m++) {
+            maxTitleWidth = Math.max(maxTitleWidth, titlePaint.measureText(title(2000 * 12 + m)));
+        }
+        if (maxTitleWidth > width) {
+            titlePaint.setTextSize(titleTextSize * width / maxTitleWidth);
+        }
+    }
+
+    private static float textHeight(Paint paint) {
+        return paint.descent() - paint.ascent();
     }
 
     private int columnColor(int column, int defaultColor) {
